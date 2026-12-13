@@ -1,0 +1,48 @@
+name: Bench Arm64 INT8 packed
+
+# Runs only in the fork, on a dedicated bench branch. The feature branch and
+# the upstream PR do not contain this workflow.
+on:
+  push:
+    branches: ["bench/arm-int8-wei-repack"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libnuma-dev
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.14.0 scikit-build-core wheel
+
+      - name: Build sgl_kernel CPU (AOT)
+        run: |
+          cd python/sglang/kernels/aot
+          cp pyproject_cpu.toml pyproject.toml
+          python -m pip install --no-build-isolation .
+
+      - name: Run benchmark
+        run: |
+          python bench/bench_int8_packed.py | tee bench/RESULTS.md
+          cat bench/RESULTS.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bench/RESULTS.md
+          git commit -m "bench: arm64 int8 packed results [skip ci]" || exit 0
+          git push

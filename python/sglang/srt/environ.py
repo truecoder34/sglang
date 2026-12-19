@@ -1511,6 +1511,8 @@ class Envs:
     # ===================================================================
     SGLANG_INT4_WEIGHT = EnvBool(False)
     SGLANG_CPU_QUANTIZATION = EnvBool(False)
+    # Pre-pack INT8 weights for the Arm64 i8mm GEMM; disables online weight updates.
+    SGLANG_CPU_ARM64_INT8_PREPACK = EnvBool(False)
     SGLANG_FORCE_FP8_MARLIN = EnvBool(False)
     # Cache BF16 expansions of Hopper group32 FP8 weights for larger GEMMs.
     # Disable to save the additional weight memory or allow online updates.

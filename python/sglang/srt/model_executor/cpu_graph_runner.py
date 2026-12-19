@@ -661,6 +661,7 @@ def register_fake_ops(tp_size: int):
         limit,
         is_vnni,
         activation=None,
+        packed_b=False,
     ):
         if inplace:
             return hidden_states
@@ -921,6 +922,7 @@ def register_fake_ops(tp_size: int):
         bias,
         out_dtype,
         is_vnni,
+        packed_b=False,
     ):
         M = mat1.shape[0]
         N = mat2.shape[0]

@@ -36,6 +36,7 @@ jobs:
 
       - name: Run benchmark
         run: |
+          set -o pipefail
           python bench/bench_int8_packed.py | tee bench/RESULTS.md
           cat bench/RESULTS.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -43,6 +44,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B bench/arm-int8-wei-repack
           git add bench/RESULTS.md
           git commit -m "bench: arm64 int8 packed results [skip ci]" || exit 0
-          git push
+          git push origin HEAD:bench/arm-int8-wei-repack

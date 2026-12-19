@@ -480,7 +480,8 @@ at::Tensor int8_scaled_mm_with_quant(
     at::Tensor& scales2,
     const std::optional<at::Tensor>& bias,
     at::ScalarType out_dtype,
-    bool is_vnni) {
+    bool is_vnni,
+    bool /*packed_b*/) {
   auto packed_w = is_vnni ? mat2 : convert_weight_packed(mat2);
 
   CHECK_LAST_DIM_CONTIGUOUS_INPUT(mat1);

@@ -794,7 +794,8 @@ at::Tensor fused_experts_cpu(
     const std::optional<double>& alpha,
     const std::optional<double>& limit,
     bool is_vnni,
-    const std::optional<std::string>& activation) {
+    const std::optional<std::string>& activation,
+    bool /*packed_b*/) {
   const CPUActMethod act_func = act_method_from_string(activation, alpha.has_value() && limit.has_value());
   // The int8 kernel only supports SiLU; int4 supports SiLU and GELU.
   TORCH_CHECK(

@@ -330,6 +330,9 @@ at::Tensor chunk_gated_delta_rule_cpu(
 
 // weight prepack
 at::Tensor convert_weight_packed(at::Tensor& weight);
+#if defined(__aarch64__)
+at::Tensor convert_weight_packed_i8mm(at::Tensor& weight);
+#endif
 
 // scale prepack for mxfp4
 at::Tensor convert_scale_packed(at::Tensor& scale);
@@ -376,13 +379,15 @@ at::Tensor mxfp4_scaled_mm_cpu(
     at::Tensor& mat1, at::Tensor& mat2, at::Tensor& scales2, const std::optional<at::Tensor>& bias, bool is_vnni);
 
 // quant + igemm
+// packed_b: B is already in the backend packed layout (Arm64 i8mm prepack), unlike is_vnni (x86 VNNI).
 at::Tensor int8_scaled_mm_with_quant(
     at::Tensor& mat1,
     at::Tensor& mat2,
     at::Tensor& scales2,
     const std::optional<at::Tensor>& bias,
     at::ScalarType out_dtype,
-    bool is_vnni);
+    bool is_vnni,
+    bool packed_b);
 
 #if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
 // int4 gemm
@@ -434,7 +439,8 @@ at::Tensor fused_experts_cpu(
     const std::optional<double>& alpha,
     const std::optional<double>& limit,
     bool is_vnni,
-    const std::optional<std::string>& activation);
+    const std::optional<std::string>& activation,
+    bool packed_b);
 
 #if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
 at::Tensor shared_expert_cpu(
@@ -930,6 +936,10 @@ TORCH_LIBRARY_FRAGMENT(sgl_kernel, m) {
   // weight prepack
   m.def("convert_weight_packed(Tensor weight) -> Tensor");
   m.impl("convert_weight_packed", torch::kCPU, &convert_weight_packed);
+#if defined(__aarch64__)
+  m.def("convert_weight_packed_i8mm(Tensor weight) -> Tensor");
+  m.impl("convert_weight_packed_i8mm", torch::kCPU, &convert_weight_packed_i8mm);
+#endif
 
   // scale prepack for mxfp4
   m.def("convert_scale_packed(Tensor scale) -> Tensor");
@@ -975,7 +985,7 @@ TORCH_LIBRARY_FRAGMENT(sgl_kernel, m) {
   // quant + igemm
   m.def(
       "int8_scaled_mm_with_quant(Tensor mat1, Tensor mat2, Tensor scales2, Tensor? bias, ScalarType out_dtype, bool "
-      "is_vnni) -> Tensor");
+      "is_vnni, bool packed_b=False) -> Tensor");
   m.impl("int8_scaled_mm_with_quant", torch::kCPU, &int8_scaled_mm_with_quant);
 
 #if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)
@@ -1010,7 +1020,7 @@ TORCH_LIBRARY_FRAGMENT(sgl_kernel, m) {
       "inplace, int moe_comp_method, Tensor? w1_scale, Tensor? w2_scale, "
       "Tensor? w1_zero, Tensor? w2_zero, int[]? block_size, Tensor? w1_bias, Tensor? w2_bias, "
       "float? alpha, float? "
-      "limit, bool is_vnni, str? activation=None) -> Tensor");
+      "limit, bool is_vnni, str? activation=None, bool packed_b=False) -> Tensor");
   m.impl("fused_experts_cpu", torch::kCPU, &fused_experts_cpu);
 
 #if !defined(SGLANG_CPU_ARM64_SKIP_X86_ONLY_OPS)

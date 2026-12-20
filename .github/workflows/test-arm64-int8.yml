@@ -1,0 +1,50 @@
+name: Accuracy Arm64 INT8 packed
+
+# Fork-only: reproduces the upstream Arm64 CI image and runs the two test
+# files added/changed by the packed-B PR. The feature branch and the upstream
+# PR do not contain this workflow.
+on:
+  push:
+    branches: ["bench/arm-int8-wei-repack"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test container
+        run: |
+          docker build \
+            --build-arg SGLANG_REPO=https://github.com/truecoder34/sglang.git \
+            --build-arg VER_SGLANG=arm-int8-wei-repack \
+            . -f docker/arm64.Dockerfile -t sglang_arm64
+
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          docker run --rm --ipc=host sglang_arm64 bash -c \
+            "source /opt/.venv/bin/activate && cd /sgl-workspace/sglang/test && \
+             python3 -m pytest -v --no-header -p no:cacheprovider \
+               registered/cpu/arm64/test_gemm_int8.py registered/cpu/arm64/test_moe.py" \
+            > bench/TEST-OUTPUT.md 2>&1 || echo "TESTS_FAILED=1" >> "$GITHUB_ENV"
+          cat bench/TEST-OUTPUT.md
+
+      - name: Commit output
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B bench/arm-int8-wei-repack
+          git add bench/TEST-OUTPUT.md
+          git commit -m "bench: arm64 int8 accuracy output [skip ci]" || exit 0
+          git push origin HEAD:bench/arm-int8-wei-repack
+
+      - name: Fail if tests failed
+        if: env.TESTS_FAILED == '1'
+        run: exit 1

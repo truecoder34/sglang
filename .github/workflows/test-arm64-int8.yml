@@ -42,8 +42,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B bench/arm-int8-wei-repack
           git add bench/TEST-OUTPUT.md
-          git commit -m "bench: arm64 int8 accuracy output [skip ci]" || exit 0
-          git push origin HEAD:bench/arm-int8-wei-repack
+          git diff --cached --quiet && exit 0
+          git commit -m "bench: arm64 int8 accuracy output [skip ci]"
+          for attempt in 1 2 3 4 5; do
+            if git pull --rebase origin bench/arm-int8-wei-repack && git push origin HEAD:bench/arm-int8-wei-repack; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
 
       - name: Fail if tests failed
         if: env.TESTS_FAILED == '1'

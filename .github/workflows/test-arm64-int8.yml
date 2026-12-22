@@ -23,7 +23,7 @@ jobs:
           set -o pipefail
           docker build \
             --build-arg SGLANG_REPO=https://github.com/truecoder34/sglang.git \
-            --build-arg VER_SGLANG=arm-int8-wei-repack \
+            --build-arg VER_SGLANG=arm-int8-wei-repack-verify \
             . -f docker/arm64.Dockerfile -t sglang_arm64 2>&1 | tee bench/BUILD-LOG.md || status=$?
           tail -c 60000 bench/BUILD-LOG.md > bench/BUILD-LOG-TAIL.md
           exit ${status:-0}

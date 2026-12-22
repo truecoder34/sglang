@@ -10,4 +10,4 @@ registered/cpu/arm64/test_gemm_int8.py::TestInt8GemmPackedB::test_packed_vs_raw 
 registered/cpu/arm64/test_moe.py::TestFusedExpertsInt8::test_int8_moe 
 registered/cpu/arm64/test_moe.py::TestFusedExpertsInt8::test_int8_moe PASSED [100%]
 
-==================== 6 passed, 78 subtests passed in 14.59s ====================
+==================== 6 passed, 78 subtests passed in 13.63s ====================

@@ -20,10 +20,13 @@ jobs:
 
       - name: Build test container
         run: |
+          set -o pipefail
           docker build \
             --build-arg SGLANG_REPO=https://github.com/truecoder34/sglang.git \
             --build-arg VER_SGLANG=arm-int8-wei-repack \
-            . -f docker/arm64.Dockerfile -t sglang_arm64
+            . -f docker/arm64.Dockerfile -t sglang_arm64 2>&1 | tee bench/BUILD-LOG.md || status=$?
+          tail -c 60000 bench/BUILD-LOG.md > bench/BUILD-LOG-TAIL.md
+          exit ${status:-0}
 
       - name: Run unit tests
         run: |
@@ -41,7 +44,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B bench/arm-int8-wei-repack
-          git add bench/TEST-OUTPUT.md
+          git add bench/TEST-OUTPUT.md bench/BUILD-LOG-TAIL.md
           git diff --cached --quiet && exit 0
           git commit -m "bench: arm64 int8 accuracy output [skip ci]"
           for attempt in 1 2 3 4 5; do

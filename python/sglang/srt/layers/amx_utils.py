@@ -3,7 +3,8 @@ import logging
 import torch
 import transformers
 
-from sglang.srt.utils import cpu_has_amx_support
+from sglang.srt.environ import envs
+from sglang.srt.utils import cpu_has_amx_support, host_cpu_has_i8mm
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,8 @@ class CPUQuantMethod(IntEnum):
     INT8_W8A8 = 1
     FP8_W8A16 = 2
     INT4_W4A8 = 3
-    MXFP4 = 4
+    MXFP4_W4A16 = 4
+    MXFP4_W4A8_INT8 = 5
 
 
 class CPUQuantAlgo(IntEnum):
@@ -195,6 +197,31 @@ def _amx_process_weight_after_loading(
                 # as its usage in radix_linear_attention will use the original conv weight.
                 weight_tensor = weight_tensor.view(-1, weight_tensor.size(-1))
                 weight_tensor.copy_(packed_weight)
+    elif qweight_packed_method in (
+        CPUQuantMethod.MXFP4_W4A16,
+        CPUQuantMethod.MXFP4_W4A8_INT8,
+    ):
+        weight_tensor = getattr(module, weight_names[0])
+        scale_tensor = getattr(module, weight_names[1])
+        packed_w, packed_s, packed_sh = (
+            torch.ops.sgl_kernel.convert_mxfp4_weight_packed(
+                weight_tensor, scale_tensor, qweight_packed_method
+            )
+        )
+        packed_weight = torch.nn.Parameter(packed_w.detach(), requires_grad=False)
+        packed_scale = torch.nn.Parameter(packed_s.detach(), requires_grad=False)
+        packed_weight.__dict__ = weight_tensor.__dict__
+        packed_scale.__dict__ = scale_tensor.__dict__
+        setattr(module, weight_names[0], packed_weight)
+        setattr(module, weight_names[1], packed_scale)
+        if packed_sh is not None:
+            setattr(
+                module,
+                f"{weight_names[0]}_shift",
+                torch.nn.Parameter(packed_sh.detach(), requires_grad=False),
+            )
+        else:
+            setattr(module, f"{weight_names[0]}_shift", None)
     else:
         assert qweight_packed_method in ["awq", "gptq"]
         qweight_tensor = getattr(module, weight_names[0])
@@ -236,6 +263,46 @@ def _amx_process_weight_after_loading(
             module.bias = torch.nn.Parameter(
                 module.bias.data.float(), requires_grad=False
             )
+
+
+def _has_sgl_kernel_op(name: str) -> bool:
+    try:
+        import sgl_kernel  # noqa: F401
+
+        return hasattr(torch.ops.sgl_kernel, name)
+    except Exception:
+        return False
+
+
+def _arm64_int8_process_weight_after_loading(module, weight_names) -> None:
+    weights = [getattr(module, name) for name in weight_names]
+    can_pack = (
+        envs.SGLANG_CPU_ARM64_INT8_PREPACK.get()
+        and host_cpu_has_i8mm()
+        and _has_sgl_kernel_op("convert_weight_packed_i8mm")
+        and all(
+            w.dtype == torch.int8 and w.shape[-2] % 16 == 0 and w.shape[-1] % 16 == 0
+            for w in weights
+        )
+    )
+    for name, w in zip(weight_names, weights):
+        data = (
+            torch.ops.sgl_kernel.convert_weight_packed_i8mm(w.data)
+            if can_pack
+            else w.data
+        )
+        new_w = torch.nn.Parameter(data, requires_grad=False)
+        new_w.__dict__ = w.__dict__  # keep weight_loader, as in the AMX path
+        setattr(module, name, new_w)
+    module.use_arm64_packed_int8 = can_pack
+    if can_pack:
+        # Packed weights are a derived cache, so reject online weight updates.
+        module._derived_weight_cache_error = (
+            "Online weight updates are not supported while "
+            "SGLANG_CPU_ARM64_INT8_PREPACK is active: the packed weights would keep "
+            "serving the old values. Restart with SGLANG_CPU_ARM64_INT8_PREPACK=0 to "
+            "use online weight updates."
+        )
 
 
 class PackWeightMethod:
